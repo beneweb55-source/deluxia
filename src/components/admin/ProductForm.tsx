@@ -1,6 +1,6 @@
 'use client';
 
-import { useActionState, useId, useRef, useState, type ReactNode } from 'react';
+import { useActionState, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { useFormStatus } from 'react-dom';
 import {
   createProduct,
@@ -70,6 +70,18 @@ export function ProductForm({ categories, product }: ProductFormProps) {
   });
 
   const nextKey = useRef(variants.length);
+
+  // Une action invalide remonte les valeurs au serveur ; resynchroniser aussi
+  // l'éditeur dynamique des déclinaisons, pas seulement les champs HTML natifs.
+  useEffect(() => {
+    if (!Array.isArray(state.payload?.variants)) return;
+    setVariants(
+      state.payload.variants.map((variant: VariantInput, index: number) => ({
+        ...variant,
+        key: `server-${state.timestamp ?? 0}-${index}`,
+      })),
+    );
+  }, [state.timestamp]);
 
   function makeKey() {
     nextKey.current += 1;
@@ -389,10 +401,18 @@ export function ProductForm({ categories, product }: ProductFormProps) {
           </div>
         </Section>
 
-        {state.error && (
+        {(state.message || state.error) && (
           <p role="alert" className="border-l-2 border-ink pl-4 text-[0.8125rem] text-ink">
-            {state.error}
+            {state.message || state.error}
           </p>
+        )}
+
+        {state.errors && Object.keys(state.errors).length > 0 && (
+          <ul role="alert" className="list-disc border-l-2 border-ink pl-8 text-[0.8125rem] text-ink">
+            {Object.entries(state.errors).flatMap(([field, messages]) =>
+              messages.map((message, index) => <li key={`${field}-${index}`}>{message}</li>),
+            )}
+          </ul>
         )}
 
         {state.success && (

@@ -46,7 +46,7 @@ function isTransient(error: unknown): boolean {
 
   return (
     typeof message === 'string' &&
-    /can't reach database server|server has closed the connection|connection pool timed out|connection refused/i.test(
+    /can't reach database server|server has closed the connection|connection pool timed out|connection refused|connection.*closed|kind:\s*closed/i.test(
       message,
     )
   );

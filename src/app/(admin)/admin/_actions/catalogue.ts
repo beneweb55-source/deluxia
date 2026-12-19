@@ -121,6 +121,13 @@ function readProductForm(formData: FormData) {
 }
 
 function getRawPayload(formData: FormData) {
+  let variants: unknown = [];
+  try {
+    variants = JSON.parse(formData.get('variants')?.toString() || '[]');
+  } catch {
+    // Conserver le reste du formulaire même si le JSON des déclinaisons est invalide.
+  }
+
   return {
     name: formData.get('name')?.toString() ?? '',
     slug: formData.get('slug')?.toString() ?? '',
@@ -137,7 +144,7 @@ function getRawPayload(formData: FormData) {
     isFeatured: formData.get('isFeatured') === 'on',
     isNew: formData.get('isNew') === 'on',
     images: formData.get('images')?.toString().split('\n').filter(Boolean) ?? [],
-    variants: JSON.parse(formData.get('variants')?.toString() || '[]'),
+    variants,
   };
 }
 
@@ -148,6 +155,21 @@ function uniqueError(error: unknown): string | null {
   if (target.includes('sku')) return 'Cette référence (SKU) est déjà utilisée par un autre produit.';
   if (target.includes('slug')) return 'Cette adresse URL est déjà utilisée. Modifiez le nom ou le slug.';
   return 'Une valeur unique est déjà utilisée par un autre enregistrement.';
+}
+
+/** Les écritures ne sont pas rejouées automatiquement : une connexion peut
+ * se fermer après validation côté serveur, auquel cas une nouvelle tentative
+ * risquerait de créer deux produits. */
+function productWriteError(error: unknown): string {
+  const duplicate = uniqueError(error);
+  if (duplicate) return duplicate;
+
+  const message = error instanceof Error ? error.message : String(error);
+  if (/connection|closed|timeout|P1001|P1002|P1017/i.test(message)) {
+    return "La connexion à la base de données a été interrompue. Vérifiez d'abord la liste des produits avant de réessayer : l'enregistrement a peut-être abouti.";
+  }
+  console.error('[admin/catalogue] Échec enregistrement produit:', error);
+  return "Une erreur est survenue lors de l'enregistrement. Vérifiez les champs et réessayez.";
 }
 
 export async function createProduct(_prev: ActionState, formData: FormData): Promise<ActionState> {
@@ -194,9 +216,8 @@ export async function createProduct(_prev: ActionState, formData: FormData): Pro
       select: { slug: true },
     });
   } catch (error) {
-    const message = uniqueError(error);
     return {
-      message: message ?? "Une erreur est survenue lors de l'enregistrement.",
+      message: productWriteError(error),
       payload: rawPayload,
       timestamp: Date.now(),
     };
@@ -264,9 +285,8 @@ export async function updateProduct(
       });
     });
   } catch (error) {
-    const message = uniqueError(error);
     return {
-      message: message ?? "Une erreur est survenue lors de l'enregistrement.",
+      message: productWriteError(error),
       payload: rawPayload,
       timestamp: Date.now(),
     };
